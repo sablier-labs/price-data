@@ -18,6 +18,33 @@ type FrankfurterResponse = {
 };
 
 const LOOKBACK_DAYS = 7;
+const MAX_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 1000;
+
+/** Timeouts, network failures, 429 and 5xx are transient; anything else is final. */
+function isTransientError(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) {
+    return false;
+  }
+  const status = error.response?.status;
+  return status === undefined || status === 429 || status >= 500;
+}
+
+/** Retry transient failures for the same date; never substitute another date. */
+async function getWithRetry(url: string): Promise<FrankfurterResponse | null> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const { data } = await axios.get<FrankfurterResponse | null>(url, { timeout: 10_000 });
+      return data;
+    } catch (error) {
+      if (attempt >= MAX_ATTEMPTS || !isTransientError(error)) {
+        throw error;
+      }
+      console.warn(`Retrying ${url} after transient error (attempt ${attempt}/${MAX_ATTEMPTS})`);
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * attempt));
+    }
+  }
+}
 
 /** Fetch GBP→USD from ECB, accepting only the target date or its preceding seven days. */
 export async function fetchRateForDate(date: string): Promise<number> {
@@ -29,9 +56,9 @@ export async function fetchRateForDate(date: string): Promise<number> {
     const url = new URL("https://api.frankfurter.dev/v2/rate/GBP/USD");
     url.searchParams.set("date", candidate);
     url.searchParams.set("providers", "ECB");
-    let data: FrankfurterResponse;
+    let data: FrankfurterResponse | null;
     try {
-      ({ data } = await axios.get<FrankfurterResponse>(url.toString(), { timeout: 10_000 }));
+      data = await getWithRetry(url.toString());
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 404) {
         continue;

@@ -79,6 +79,39 @@ test("fails after eight missing dates and does not hide operational errors", asy
   assert.equal(request.mock.callCount(), 9);
 });
 
+/** Drive retry backoff with mocked timers so the test does not sleep. */
+async function withFakeTimers<T>(promise: Promise<T>): Promise<T> {
+  let settled = false;
+  const tracked = promise.finally(() => {
+    settled = true;
+  });
+  const drain = async (): Promise<void> => {
+    await new Promise((resolve) => setImmediate(resolve));
+    if (!settled) {
+      mock.timers.runAll();
+      await drain();
+    }
+  };
+  await Promise.allSettled([tracked, drain()]);
+  return tracked;
+}
+
+test("retries transient timeouts for the same date, then gives up", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const timeout = {
+    code: "ECONNABORTED",
+    isAxiosError: true,
+    message: "timeout of 10000ms exceeded",
+  };
+  const request = mockRate({ base: "GBP", date: "2026-08-31", quote: "USD", rate: 1.35 });
+  request.mock.mockImplementationOnce(() => Promise.reject(timeout));
+  assert.equal(await withFakeTimers(fetchRateForDate("2026-08-31")), 1.35);
+  assert.equal(request.mock.calls[1].arguments[0], request.mock.calls[0].arguments[0]);
+  request.mock.mockImplementation(() => Promise.reject(timeout));
+  await assert.rejects(withFakeTimers(fetchRateForDate("2026-08-31")), { code: "ECONNABORTED" });
+  assert.equal(request.mock.callCount(), 5);
+});
+
 test("fills only missing dates, preserves saved rates and is idempotent", async () => {
   const directory = mkdtempSync(join(tmpdir(), "ecb-forex-test-"));
   mock.method(process, "cwd", () => directory);

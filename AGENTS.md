@@ -35,6 +35,7 @@ stored in TSV format and sourced from [CoinGecko](https://coingecko.com/api) (cr
 2026-08-25 remain unchanged; new observations use ECB via Frankfurter v2. GBP is the base, USD is the quote.
 Weekend/holiday dates use the nearest earlier ECB observation, at most seven days before the requested date. Never use a
 future observation, change provider implicitly, or turn an API failure into a successful partial month. Only HTTP 404
-triggers backward lookup; other errors fail the command. Current-month runs stop at yesterday in UTC.
+triggers backward lookup; timeouts, network errors, 429 and 5xx get three attempts on the same date; other errors fail
+the command. Current-month runs stop at yesterday in UTC.
 
 Run provider tests with `node --import tsx --test src/cli/fetch-forex/frankfurter-client.test.ts`.
