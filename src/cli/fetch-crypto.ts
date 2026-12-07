@@ -280,7 +280,7 @@ function renderErrorTable(failed: ProcessingResult[]): void {
   console.log(errorTable.toString());
 }
 
-function displaySummaryTable(results: ProcessingResult[]): void {
+function reportBatchResults(results: ProcessingResult[]): void {
   if (results.length === 0) {
     return;
   }
@@ -300,6 +300,10 @@ function displaySummaryTable(results: ProcessingResult[]): void {
   }
 
   console.log();
+
+  if (groups.failed.length > 0) {
+    throw new Error("One or more crypto price fetches failed");
+  }
 }
 
 async function fetchCryptoRatesForCurrency(
@@ -426,7 +430,7 @@ async function handleRecentDaysFetch(
     results.push(result);
   }
 
-  displaySummaryTable(results);
+  reportBatchResults(results);
 }
 
 function applyDefaultYearMonth(options: FetchCryptoRatesOptions): { month: string; year: string } {
@@ -547,8 +551,7 @@ async function fetchCryptoRatesAction(options: FetchCryptoRatesOptions): Promise
   // Process all currency/month combinations
   const results = await fetchMonthlyResults(currencies, months, yearNum);
 
-  // Display summary table
-  displaySummaryTable(results);
+  reportBatchResults(results);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -584,5 +587,8 @@ export const fetchCryptoRatesCmd = createFetchCryptoRatesCommand();
 
 const isMainModule = import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMainModule) {
-  fetchCryptoRatesCmd.parse(process.argv);
+  fetchCryptoRatesCmd.parseAsync(process.argv).catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
 }
