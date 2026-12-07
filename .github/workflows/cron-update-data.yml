@@ -3,7 +3,13 @@ name: "Cron: Update Data"
 on:
   schedule:
     - cron: "0 0 * * *" # Runs every day at midnight UTC
-  workflow_dispatch: # Allows manual triggering
+  workflow_dispatch:
+    inputs:
+      crypto_days:
+        description: "Recent days of crypto prices to fetch (1–90)"
+        type: number
+        required: true
+        default: 3
 
 jobs:
   update-price-data:
@@ -23,7 +29,13 @@ jobs:
       - name: Fetch cryptocurrency prices
         env:
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
-        run: just fetch-crypto-recent --currency all
+          CRYPTO_DAYS: ${{ github.event_name == 'schedule' && 3 || inputs.crypto_days }}
+        run: | # shell
+          if [[ ! "$CRYPTO_DAYS" =~ ^([1-9]|[1-8][0-9]|90)$ ]]; then
+            echo "crypto_days must be an integer from 1 to 90." >&2
+            exit 1
+          fi
+          just fetch-crypto-recent --currency all --days "$CRYPTO_DAYS"
 
       - name: Fetch ECB forex rates
         run: just fetch-forex

@@ -20,6 +20,9 @@ stored in TSV format and sourced from [CoinGecko](https://coingecko.com/api) (cr
 - `just fetch-crypto --currency <symbol>` - Fetch crypto prices from CoinGecko
 - `just fetch-forex` - Append missing GBP/USD rates from Frankfurter (ECB)
 
+To backfill recent crypto prices, manually run `Cron: Update Data` in GitHub Actions with `crypto_days` set to the
+lookback you need (1–90, default 3). The workflow uses the repository's `COINGECKO_API_KEY` secret.
+
 ## TSV Format
 
 **REQUIREMENT**: All data files use tab-separated values (TSV) format.
