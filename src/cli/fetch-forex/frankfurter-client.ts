@@ -19,6 +19,7 @@ type FrankfurterResponse = {
 
 const LOOKBACK_DAYS = 7;
 const MAX_ATTEMPTS = 3;
+const BASE_TIMEOUT_MS = 10_000;
 const RETRY_DELAY_MS = 1000;
 
 /** Timeouts, network failures, 429 and 5xx are transient; anything else is final. */
@@ -34,7 +35,9 @@ function isTransientError(error: unknown): boolean {
 async function getWithRetry(url: string): Promise<FrankfurterResponse | null> {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      const { data } = await axios.get<FrankfurterResponse | null>(url, { timeout: 10_000 });
+      const { data } = await axios.get<FrankfurterResponse | null>(url, {
+        timeout: BASE_TIMEOUT_MS * attempt,
+      });
       return data;
     } catch (error) {
       if (attempt >= MAX_ATTEMPTS || !isTransientError(error)) {

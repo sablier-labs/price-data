@@ -96,20 +96,29 @@ async function withFakeTimers<T>(promise: Promise<T>): Promise<T> {
   return tracked;
 }
 
-test("retries transient timeouts for the same date, then gives up", async () => {
+test("increases the timeout on same-date retries and gives up after three attempts", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   const timeout = {
     code: "ECONNABORTED",
     isAxiosError: true,
-    message: "timeout of 10000ms exceeded",
+    message: "request timed out",
   };
   const request = mockRate({ base: "GBP", date: "2026-08-31", quote: "USD", rate: 1.35 });
   request.mock.mockImplementationOnce(() => Promise.reject(timeout));
   assert.equal(await withFakeTimers(fetchRateForDate("2026-08-31")), 1.35);
-  assert.equal(request.mock.calls[1].arguments[0], request.mock.calls[0].arguments[0]);
   request.mock.mockImplementation(() => Promise.reject(timeout));
   await assert.rejects(withFakeTimers(fetchRateForDate("2026-08-31")), { code: "ECONNABORTED" });
-  assert.equal(request.mock.callCount(), 5);
+  const url = "https://api.frankfurter.dev/v2/rate/GBP/USD?date=2026-08-31&providers=ECB";
+  assert.deepEqual(
+    request.mock.calls.map((call) => call.arguments),
+    [
+      [url, { timeout: 10_000 }],
+      [url, { timeout: 20_000 }],
+      [url, { timeout: 10_000 }],
+      [url, { timeout: 20_000 }],
+      [url, { timeout: 30_000 }],
+    ]
+  );
 });
 
 test("fills only missing dates, preserves saved rates and is idempotent", async () => {
