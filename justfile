@@ -59,5 +59,5 @@ YEAR := ```
 
 # Check TSV files
 [group("checks")]
-tsv-check:
+@tsv-check:
     just _csv-check --glob "{crypto,forex}/*.tsv"
